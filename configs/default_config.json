@@ -1,0 +1,26 @@
+{
+    "m_e"     : 1000,
+    "m_o"     : 1000,
+    "length_e" : 5,
+    "width_e"  : 2.2,
+    "length_o" : 5,
+    "width_o"  : 2.2,
+    "N_co"  : 3,
+    "N_ce"  : 3,
+    "N_beta" : 3,
+    "Nbr_samples_dim" : 30,
+    "integral_method" : 1,
+    "severity_weighting_e": [
+    [5, 20, 1, 1],
+    [20, 1, 1, 1],
+    [1, 1, 1, 1],
+    [1, 1, 1, 1]
+    ],
+    "severity_weighting_o": [
+    [5, 20, 1, 1],
+    [20, 1, 1, 1],
+    [1, 1, 1, 1],
+    [1, 1, 1, 1]
+    ]
+}
+  
