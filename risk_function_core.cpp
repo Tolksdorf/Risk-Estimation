@@ -149,12 +149,12 @@ Function RiskFunction::_init_deterministic_risk(){
     double L_cir_e, L_cir_o;
     SX xe, ye, xo, yo, dist, max_severity, deterministic_risk = 0, coll_count = 0;
     SX risks = SX::zeros(_paras.N_ce, _paras.N_co);
-    int cir_nbr_o, cir_nbr_e = 2;
+    int cir_nbr_o, cir_nbr_e = _paras.N_ce - 1;
     for (int i_e = 0; i_e < _paras.N_ce; ++i_e) { //for each ego circle
         L_cir_e = _dists_e[i_e];
         xe = _y1(0) + L_cir_e * cos(_y1(2));
         ye = _y1(1) + L_cir_e * sin(_y1(2));
-        cir_nbr_o = 2;
+        cir_nbr_o = _paras.N_co - 1;
         for (int i_o = 0; i_o < _paras.N_co; ++i_o) { //for each object circle
             L_cir_o = _dists_o[i_o]; 
             xo = _y2(0) + L_cir_o * cos(_y2(2));

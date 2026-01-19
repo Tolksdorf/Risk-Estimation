@@ -255,7 +255,6 @@ SX RiskFunction::_stochastic_severity_function(int ego_cir_nr, int obj_cir_nr){
     s_mat(1,0) = I_2;
     s_mat(1,1) = 1;
     s_mat(1,2) = 1;
-
     s_mat(2,0) = abs(I_2 - I_1);
     s_mat(2,1) = 1;
     s_mat(2,2) = 1;

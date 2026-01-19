@@ -92,11 +92,11 @@ if __name__ == "__main__":
     perspective = 'egoistic'
     y_e = np.array([0, 0, 0], dtype=np.float64)
     v_e = 15
-    mu_y_o = np.array([5, 0, 0], dtype=np.float64)
+    mu_y_o = np.array([0, 0, 0], dtype=np.float64)
     mu_v_o = 5
     Sigma_o = np.array([1, 1, 1, 1], dtype=np.float64)
-    v_lb_o = 0
-    v_ub_o = 10
+    v_lb_o = 4.5
+    v_ub_o = 5.5
     current_dir = os.path.dirname(os.path.realpath(__file__))
     config_path = os.path.join(current_dir, 'configs', config)
 
