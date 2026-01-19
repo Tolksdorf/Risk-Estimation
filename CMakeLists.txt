@@ -4,7 +4,7 @@
 #   title   = {Risk Estimation For Automated Driving},
 #   author  = {Tolksdorf, Leon and and Bauernfeind, Jonas and Tejada, Arturo and Birkner, Christian and van de Wouw, Nathan},
 #   journal = {arXiv preprint},
-#   year    = {2025}
+#   year    = {2026}
 # }
 
 cmake_minimum_required(VERSION 3.16 FATAL_ERROR)

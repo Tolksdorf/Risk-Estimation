@@ -17,12 +17,12 @@ The package is ready to be built, so go to the directory where this repo is loca
 ```
 mkdir build && cd build && cmake .. && make
 ```
-To test the risk estimation, we provide two interfaces. Either one can directly test the C++ implementation, or use the python interface that uses ctypes to interface with the C++ build.
+To test the risk estimation, we provide two interfaces. Either one can directly test the C++ implementation or use the Python interface that uses ctypes to interface with the C++ build. 
 The stand-alone C++ implmentation can be tested using the cpp_testbench, hence: 
 ```
 ./cpp_testbench.out
 ```
-To test the C++ via the python interface, run:
+To test the C++ via the Python interface, run:
 ```
 python python_interface_testbench.py
 ```
