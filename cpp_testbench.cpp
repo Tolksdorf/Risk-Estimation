@@ -25,12 +25,12 @@ int main (void){
     //set exemplary variables
     double y_e[] = {0, 0, 0};        //ego configuration, in global coordinates
     double v_e = 15;                 //ego velocity
-    double mu_o[] = {6, 0, 0};       //object mean configuration, in global coordinates
+    double mu_o[] = {0, 0, 0};       //object mean configuration, in global coordinates
     double mu_v_o = 5;               //object velocity
     double sigma_conf[] = {1, 1, 1}; //standard deviation of object configuration
     double sigma_v = 1;              //standard deviation of object velocity
-    double v_lb = 0;                 //lower velocity bound of mean object velocity
-    double v_ub = 10;                //upper velocity bound of mean object velocity
+    double v_lb = 4.5;                 //lower velocity bound of mean object velocity
+    double v_ub = 5.5;                //upper velocity bound of mean object velocity
 
     //load config
     json config;
