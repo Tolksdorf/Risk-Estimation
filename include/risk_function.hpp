@@ -5,7 +5,7 @@ Written by Leon Tolksdorf, 2025. Please refer to:
   title   = {Risk Estimation For Automated Driving},
   author  = {Tolksdorf, Leon and and Bauernfeind, Jonas and Tejada, Arturo and Birkner, Christian and van de Wouw, Nathan},
   journal = {arXiv preprint},
-  year    = {2026}
+  year    = {2025}
 }
 */
 
@@ -19,6 +19,7 @@ Written by Leon Tolksdorf, 2025. Please refer to:
 
 using json = nlohmann::json;
 
+
 //structs for handling parameters and dynamic data
 
 struct parameters {
@@ -29,6 +30,10 @@ struct parameters {
     double d_ce;
     double d_co;
     double R;
+    double length_e;
+    double width_e;
+    double length_o;
+    double width_o;
     int N_co;
     int N_ce;
     int N_beta;
@@ -43,7 +48,15 @@ typedef std::vector<std::vector<std::vector<double>>> L_inter;
 typedef std::vector<std::vector<double>> disjoint_ints;
 typedef std::vector<std::vector<int>> weighting_ints;
 
+// Monte Carlo sampling
+using namespace std;
+using namespace Eigen;
 
+double MCS_rectangle(VectorXd x_e, VectorXd x_o, VectorXd sigma_o, Vector2d dim_e, Vector2d dim_o, int N, double v_lb, double v_ub, parameters paras);
+double MCS_circles(VectorXd x_e, VectorXd x_o, VectorXd sigma_o, Vector2d dim_e, Vector2d dim_o, int N, double v_lb, double v_ub, parameters paras);
+
+
+// Risk funciton
 class RiskFunction 
 {
     public:
@@ -57,13 +70,17 @@ class RiskFunction
         casadi::DMDict total_severity_args;
         casadi::Function f_stochastic_risk;
         casadi::Function f_total_severity;
-        casadi::Function f_deterministic_risk;
+        casadi::Function f_deterministic_circ_risk;
+        casadi::Function f_deterministic_rect_risk;
 
     private:
 
-        //define functions        
+        //functions        
         std::tuple<disjoint_ints, std::vector<std::vector<std::vector<int>>>> _intersection_perms(L_tau L_t,  L_inter L_int);
-        casadi::Function _init_deterministic_risk();
+        casadi::Function _init_circ_deterministic_risk();
+        casadi::Function _init_rect_deterministic_risk();
+        casadi::SX _stochastic_severity_function(int ego_cir_nr, int obj_cir_nr);
+        casadi::SX _deterministic_severity_function(int ego_cir_nr, int obj_cir_nr);
         void _collision_and_severity(casadi::SX* total_severity_out);
         void _collision_angle_intervals(Eigen::VectorXd* r, Eigen::VectorXd* phi);
         void _get_distances(std::vector<double>* dists_e, std::vector<double>* dists_o);
@@ -75,11 +92,11 @@ class RiskFunction
         casadi::Function _twoD_integral(casadi::SX* total_severity_sym);
         casadi::MX _eigenToCasadiMX(const Eigen::MatrixXd& eigen_mat);
         casadi::SX _eigenToCasadiSX(const Eigen::MatrixXd& eigen_mat);
-        casadi::SX _stochastic_severity_function(int ego_cir_nr, int obj_cir_nr);
-        casadi::SX _deterministic_severity_function(int ego_cir_nr, int obj_cir_nr);
         casadi::SX _trapezoidal_2Dintegral(casadi::SX vector);
         casadi::SX _Simpson_2Dintegral(casadi::SX vector);
-        
+        casadi::SX _transform_center(const casadi::SX& vehicle, int section, int N_sections, double length);
+        casadi::SX _rectangles_intersect(const casadi::SX& y1, double length1, double width1, const casadi::SX& y2, double length2, double width2);
+
         //create struct instance
         parameters _paras;
 
@@ -118,5 +135,6 @@ class RiskFunction
         casadi::SX _y2         = casadi::SX::sym("y2", 3);
         casadi::SX _v1         = casadi::SX::sym("v1", 1);
         casadi::SX _v2         = casadi::SX::sym("v2", 1);
-        casadi::SX _debug_var;
+        casadi::SX _debug_var1;
+        casadi::SX _debug_var2;
 };

@@ -5,7 +5,7 @@ Written by Leon Tolksdorf, 2025. Please refer to:
   title   = {Risk Estimation For Automated Driving},
   author  = {Tolksdorf, Leon and and Bauernfeind, Jonas and Tejada, Arturo and Birkner, Christian and van de Wouw, Nathan},
   journal = {arXiv preprint},
-  year    = {2026}
+  year    = {2025}
 }
 */
 
@@ -33,20 +33,20 @@ void load_risk_paras(parameters* values, json config) {
     if (values->m_o <= 0.0){
         throw invalid_argument("Invalid object vehicle mass. m_o must be >= 0.0.");
     }
-    double length_e = config.at("length_e").get<double>();
-    if (length_e <= 0.0){
+    values->length_e = config.at("length_e").get<double>();
+    if (values->length_e <= 0.0){
         throw invalid_argument("Invalid ego vehicle length. length_e must be > 0.0.");
     }
-    double width_e = config.at("width_e").get<double>();
-    if (width_e <= 0.0){
+    values->width_e = config.at("width_e").get<double>();
+    if (values->width_e <= 0.0){
         throw invalid_argument("Invalid ego vehicle width. width_e must be > 0.0.");
     }
-    double length_o = config.at("length_o").get<double>();
-    if (length_o <= 0.0){
+    values->length_o = config.at("length_o").get<double>();
+    if (values->length_o <= 0.0){
         throw invalid_argument("Invalid object vehicle length. length_o must be > 0.0.");
     }
-    double width_o = config.at("width_o").get<double>();
-    if (width_o <= 0.0){
+    values->width_o = config.at("width_o").get<double>();
+    if (values->width_o <= 0.0){
         throw invalid_argument("Invalid object vehicle width. width_o must be > 0.0.");
     }
     values->N_co = config.at("N_co").get<int>();
@@ -69,10 +69,10 @@ void load_risk_paras(parameters* values, json config) {
     if (values->integral_method != 1 && values->integral_method != 2){
         throw invalid_argument("Invalid integration method selected. Set either integral_method = 1 for trapezoidal or integration_method = 2 for Simpson.");
     }
-    double radius_e = sqrt(pow(0.5 * length_e / (values->N_ce), 2) + pow(width_e, 2)/ 4);
-    double radius_o = sqrt(pow(0.5 * length_o / (values->N_co), 2) + pow(width_o, 2)/ 4);
-    values->d_ce = 2 * sqrt(pow(radius_e, 2) - pow(width_e, 2)/ 4);
-    values->d_co = 2 * sqrt(pow(radius_o, 2) - pow(width_o, 2)/ 4);
+    double radius_e = sqrt(pow(0.5 * values->length_e / (values->N_ce), 2) + pow(values->width_e, 2)/ 4);
+    double radius_o = sqrt(pow(0.5 * values->length_o / (values->N_co), 2) + pow(values->width_o, 2)/ 4);
+    values->d_ce = 2 * sqrt(pow(radius_e, 2) - pow(values->width_e, 2)/ 4);
+    values->d_co = 2 * sqrt(pow(radius_o, 2) - pow(values->width_o, 2)/ 4);
     values->R = radius_e + radius_o;
     auto sev_e_json = config.at("severity_weighting_e");
     if (sev_e_json.size() <= values->N_ce) {
@@ -98,6 +98,67 @@ void load_risk_paras(parameters* values, json config) {
             values->severity_weighting_o[i][j] = sev_o_json.at(i).at(j).get<double>();
         }
     }
+}
+
+SX RiskFunction::_transform_center(const SX& vehicle, int section, int N_sections, double length)
+{
+    SX x = vehicle(0);
+    SX y = vehicle(1);
+    SX theta = vehicle(2);
+    SX sub_len = length / N_sections;
+
+    //center of the subsection in the vehicle coordinate system
+    SX local_x = -length / 2.0 + (section + 0.5) * sub_len;
+    SX local_y = 0.0;
+
+    //transform into global coordinates
+    SX global_x = x + cos(theta) * local_x - sin(theta) * local_y;
+    SX global_y = y + sin(theta) * local_x + cos(theta) * local_y;
+    return SX::vertcat({global_x, global_y, theta});
+}
+
+SX RiskFunction::_rectangles_intersect(const SX& y1, double length1, double width1, const SX& y2, double length2, double width2)
+{
+    double hx1 = length1 / 2.0;
+    double hy1 = width1  / 2.0;
+    double hx2 = length2 / 2.0;
+    double hy2 = width2  / 2.0;
+    
+    SX dx = y2(0) - y1(0);
+    SX dy = y2(1) - y1(1);
+
+    //rectangle 1 local axes
+    SX u1x = cos(y1(2));
+    SX u1y = sin(y1(2));
+    SX v1x = -sin(y1(2));
+    SX v1y = cos(y1(2));
+
+    //rectangle 2 local axes
+    SX u2x = cos(y2(2));
+    SX u2y = sin(y2(2));
+    SX v2x = -sin(y2(2));
+    SX v2y = cos(y2(2));
+
+    //separating axis theorem
+    SX distance_u1 = fabs(dx * u1x + dy * u1y);
+    SX radius_u1 = hx1 + hx2 * fabs(u1x * u2x + u1y * u2y) + hy2 * fabs(u1x * v2x + u1y * v2y);
+    SX intersect_u1 = distance_u1 <= radius_u1;
+
+    SX distance_v1 = fabs(dx * v1x + dy * v1y);
+    SX radius_v1 = hy1 + hx2 * fabs(v1x * u2x + v1y * u2y) + hy2 * fabs(v1x * v2x + v1y * v2y);
+    SX intersect_v1 = distance_v1 <= radius_v1;
+
+    SX distance_u2 = fabs(dx * u2x + dy * u2y);
+    SX radius_u2 = hx2 + hx1 * fabs(u2x * u1x + u2y * u1y) + hy1 * fabs(u2x * v1x + u2y * v1y);
+
+    SX intersect_u2 = distance_u2 <= radius_u2;
+    SX distance_v2 = fabs(dx * v2x + dy * v2y);
+
+    SX radius_v2 = hy2 + hx1 * fabs(v2x * u1x + v2y * u1y) + hy1 * fabs(v2x * v1x + v2y * v1y);
+    SX intersect_v2 = distance_v2 <= radius_v2;
+
+    //all four axes must overlap
+    return if_else(intersect_u1 && intersect_v1 && intersect_u2 && intersect_v2, 1.0, 0.0);
 }
 
 vector<double> RiskFunction::_local_vehicle_coords(vector<double>  ye, vector<double> yp){
@@ -240,7 +301,7 @@ void RiskFunction::_get_distances(vector<double>* dists_e, vector<double>* dists
 }
 
 SX RiskFunction::_stochastic_severity_function(int ego_cir_nr, int obj_cir_nr){
-    double c1 = _W_s * 0.5 * ((_paras.m_e * _paras.m_o) / (_paras.m_e + _paras.m_o));
+    double c1 = _W_s * 0.5 * _paras.m_e * _paras.m_o / (_paras.m_e + _paras.m_o);
     SX c2 = -_mu_v_o / _sigma_v;
     SX c3 = 1.0 / _sigma_v;
     SX I_1 = pow(_v_e, 2) / 2.0 * (erf((_v_ub - _mu_v_o)/ sqrt(2)) - erf((_v_lb - _mu_v_o)/ sqrt(2)));
@@ -248,7 +309,6 @@ SX RiskFunction::_stochastic_severity_function(int ego_cir_nr, int obj_cir_nr){
         (pow(c2, 2) + 1.0) / 2.0 * (erf((c2 + c3 * _v_ub)/ sqrt(2)) - erf((c2 + c3 * _v_lb)/ sqrt(2))) +
         1 / sqrt(2 * M_PI) * ((c2 - c3 * _v_ub) * exp(-0.5 * pow((c2 + c3 * _v_ub), 2)) - (c2 - c3 * _v_lb) * exp(-0.5 * pow((c2 + c3 * _v_lb), 2))));   
     SX s_mat = SX(3,3);
-    
     s_mat(0,0) = I_1 + I_2;
     s_mat(0,1) = I_1;
     s_mat(0,2) = abs(I_1 - I_2);
@@ -258,13 +318,12 @@ SX RiskFunction::_stochastic_severity_function(int ego_cir_nr, int obj_cir_nr){
     s_mat(2,0) = abs(I_2 - I_1);
     s_mat(2,1) = 1;
     s_mat(2,2) = 1;
-
-    return (c1 * s_mat(ego_cir_nr-1, obj_cir_nr-1));
+    return c1 * s_mat(ego_cir_nr, obj_cir_nr);
 }
 
 SX RiskFunction::_deterministic_severity_function(int ego_cir_nr, int obj_cir_nr){
     SX s_mat = SX(3,3);
-    double c =  _W_s * _paras.m_e * _paras.m_o / (2.0 * (_paras.m_e + _paras.m_o));
+    double c1 = _W_s * _paras.m_e * _paras.m_o / (2.0 * (_paras.m_e + _paras.m_o));
     s_mat(0,0) = _v1*_v1 + _v2*_v2;
     s_mat(0,1) = _v1*_v1;
     s_mat(0,2) = abs(_v1*_v1 - _v2*_v2);
@@ -274,5 +333,5 @@ SX RiskFunction::_deterministic_severity_function(int ego_cir_nr, int obj_cir_nr
     s_mat(2,0) = abs(_v2*_v2 - _v1*_v1);
     s_mat(2,1) = 1;
     s_mat(2,2) = 1;
-    return (c * s_mat(ego_cir_nr, obj_cir_nr));
+    return c1 *  s_mat(ego_cir_nr, obj_cir_nr);
 }

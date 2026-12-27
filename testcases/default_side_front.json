@@ -1,0 +1,18 @@
+{
+    "y_e_c1"    :   0,
+    "y_e_c2"    :   0,
+    "y_e_Theta" :   "-1/2 PI",
+    "v_e"       :   0,
+
+    "mu_o_c1"   :   -15,
+    "mu_o_c2"   :   -3,
+    "mu_o_Theta":   0,
+    "mu_v_o"    :   13.89,
+
+    "sigma_conf_o_c1"   :   0.5,
+    "sigma_conf_o_c2"   :   0.5,
+    "sigma_conf_o_Theta":   0.5,
+    "sigma_v_o"         :   0.5,
+    "v_o_lb"            :   10,
+    "v_o_ub"            :   15
+}

@@ -5,7 +5,7 @@ Written by Leon Tolksdorf, 2025. Please refer to:
   title   = {Risk Estimation For Automated Driving},
   author  = {Tolksdorf, Leon and and Bauernfeind, Jonas and Tejada, Arturo and Birkner, Christian and van de Wouw, Nathan},
   journal = {arXiv preprint},
-  year    = {2026}
+  year    = {2025}
 }
 */
 #include "include/wrapper_class.hpp"
@@ -18,7 +18,7 @@ WrapperClass::WrapperClass(const char* config_path, int* risk_perspective){
     ifstream file(config_path);
     file >> _config;
     load_risk_paras(&_paras, _config);
-    //intialize the Risk function
+    //intialize the risk function
     _risk_fu = RiskFunction(*risk_perspective, &_paras);
     cout << "************Finished Risk Function Initialization*************" << "\n";
 }
@@ -42,7 +42,7 @@ void WrapperClass::estimate_deterministic_risk(double* y1, double* v1, double* y
     _deterministic_riskfu_args["v1"]        = *v1;
     _deterministic_riskfu_args["y2"]        = {y2[0], y2[1], y2[2]};
     _deterministic_riskfu_args["v2"]        = *v2;
-    *risk_out =  double(_risk_fu.f_deterministic_risk(_deterministic_riskfu_args).at("deterministic_risk"));
+    *risk_out =  double(_risk_fu.f_deterministic_circ_risk(_deterministic_riskfu_args).at("deterministic_circ_risk"));
 }
 
 extern "C" {

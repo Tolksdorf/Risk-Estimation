@@ -5,7 +5,7 @@ Written by Leon Tolksdorf, 2025. Please refer to:
   title   = {Risk Estimation For Automated Driving},
   author  = {Tolksdorf, Leon and and Bauernfeind, Jonas and Tejada, Arturo and Birkner, Christian and van de Wouw, Nathan},
   journal = {arXiv preprint},
-  year    = {2026}
+  year    = {2025}
 }
 */
 #include "risk_function.hpp"

@@ -5,7 +5,7 @@ Written by Leon Tolksdorf, 2025. Please refer to:
   title   = {Risk Estimation For Automated Driving},
   author  = {Tolksdorf, Leon and and Bauernfeind, Jonas and Tejada, Arturo and Birkner, Christian and van de Wouw, Nathan},
   journal = {arXiv preprint},
-  year    = {2026}
+  year    = {2025}
 }
 */
 
@@ -74,7 +74,9 @@ RiskFunction::RiskFunction(int perspective, parameters* paras){
     f_total_severity   = Function("total_severity_funciton", {_v_e, _mu_v_o, _sigma_v, _v_lb, _v_ub}, 
                                          {total_severity}, {"_v_e", "_mu_v_o", "_sigma_v", "_v_lb", "_v_ub"}, {"total_severity"});
     f_stochastic_risk    = _twoD_integral(&total_severity);
-    f_deterministic_risk = _init_deterministic_risk();
+    f_deterministic_circ_risk = _init_circ_deterministic_risk();
+    f_deterministic_rect_risk = _init_rect_deterministic_risk();
+
 }
 
 //
@@ -109,6 +111,8 @@ casadi::Function RiskFunction::_twoD_integral(SX* total_severity_sym){
         risk_theta(Slice(), n_pr) = p_theta(Slice(), n_pr) * (*total_severity_sym)(Slice(), n_pr);
         count += 2;
     }
+    // _debug_var2 = (*total_severity_sym);
+
     VectorXd cos_phi = _phi_range.array().cos();
     VectorXd sin_phi = _phi_range.array().sin();
     
@@ -121,8 +125,8 @@ casadi::Function RiskFunction::_twoD_integral(SX* total_severity_sym){
     SX p_c1_c2 = r_cas * exp(-0.5 * ((pow(r_cas * cos_phi_cas - d_mu * cos_phi_mu, 2) / pow(sigma_x, 2)) +
                                      (pow(r_cas * sin_phi_cas - d_mu * sin_phi_mu, 2) / pow(sigma_y, 2))));
     
-    risk_vector =  p_c1_c2 * sum2(risk_theta);
-
+    risk_vector = p_c1_c2 * sum2(risk_theta);
+    // _debug_var1 = p_theta;
     SX stochastic_risk;
     if (_paras.integral_method == 1){
         stochastic_risk = _trapezoidal_2Dintegral(risk_vector);
@@ -135,42 +139,70 @@ casadi::Function RiskFunction::_twoD_integral(SX* total_severity_sym){
     stochastic_risk *= 1/(4 * M_PI * sigma_x * sigma_y);
     stochastic_risk = cse(stochastic_risk); 
 
-    return Function("risk_function_out", {_y_e, _v_e, _mu_o, _mu_v_o, _sigma_conf, _sigma_v, _v_lb, _v_ub}, {stochastic_risk}, 
-                                         {"_y_e", "_v_e", "_mu_o", "_mu_v_o", "_sigma_conf", "_sigma_v", "_v_lb", "_v_ub"}, {"stochastic_risk"});
+    return Function("risk_function_out", {_y_e, _v_e, _mu_o, _mu_v_o, _sigma_conf, _sigma_v, _v_lb, _v_ub}, {stochastic_risk, _debug_var1, _debug_var2}, 
+                                         {"_y_e", "_v_e", "_mu_o", "_mu_v_o", "_sigma_conf", "_sigma_v", "_v_lb", "_v_ub"}, {"stochastic_risk", "_debug_var1", "_debug_var2"});
 
 }
 
 //
-// MARK: _init_deterministic_risk
+// MARK: _init_circ_deterministic_risk
 
-Function RiskFunction::_init_deterministic_risk(){
+Function RiskFunction::_init_circ_deterministic_risk(){
 
     //circle-wise collision check
     double L_cir_e, L_cir_o;
-    SX xe, ye, xo, yo, dist, max_severity, deterministic_risk = 0, coll_count = 0;
+    SX xe, ye, xo, yo, dist, max_severity, deterministic_risk, coll_count = 0;
     SX risks = SX::zeros(_paras.N_ce, _paras.N_co);
-    int cir_nbr_o, cir_nbr_e = _paras.N_ce - 1;
+    SX local_y2 =  _local_vehicle_coords_SX(_y1, _y2);
+
     for (int i_e = 0; i_e < _paras.N_ce; ++i_e) { //for each ego circle
-        L_cir_e = _dists_e[i_e];
+        L_cir_e = _dists_e[_paras.N_ce - i_e - 1];
         xe = _y1(0) + L_cir_e * cos(_y1(2));
         ye = _y1(1) + L_cir_e * sin(_y1(2));
-        cir_nbr_o = _paras.N_co - 1;
         for (int i_o = 0; i_o < _paras.N_co; ++i_o) { //for each object circle
-            L_cir_o = _dists_o[i_o]; 
+            L_cir_o = _dists_o[_paras.N_co - i_o - 1]; 
             xo = _y2(0) + L_cir_o * cos(_y2(2));
             yo = _y2(1) + L_cir_o * sin(_y2(2));
             dist = sqrt(pow((xe - xo), 2) + pow((ye - yo), 2));
             if (_perspective == 0) {_W_s = _paras.severity_weighting_e[i_e][i_o];}
             else if (_perspective == 1){_W_s = _paras.severity_weighting_o[i_e][i_o];}
-            risks(cir_nbr_e, cir_nbr_o) = if_else(dist <= _paras.R, _deterministic_severity_function(cir_nbr_e, cir_nbr_o), 0);
+            risks(i_e, i_o) = if_else(dist <= _paras.R, _deterministic_severity_function(i_e, i_o), 0);
             coll_count += if_else(dist <= _paras.R, 1, 0);
-            cir_nbr_o--;
         }
-        cir_nbr_e--;
     }
     deterministic_risk = if_else(coll_count > 0, 1.0/coll_count * sum(risks), 0);  //average by number of collisions and avoid deviding by 0
     max_severity = mmax(risks);
-    return Function("deterministic_risk_function", {_y1, _v1, _y2, _v2}, {deterministic_risk, max_severity}, {"y1", "v1", "y2", "v2"}, {"deterministic_risk", "max_severity"});
+    return Function("deterministic_circ_risk_function", {_y1, _v1, _y2, _v2}, {deterministic_risk, max_severity, _debug_var1, _debug_var2}, {"y1", "v1", "y2", "v2"}, {"deterministic_circ_risk", "max_severity", "_debug_var1", "_debug_var2"});
+}
+
+//
+// MARK: _init_rect_deterministic_risk
+
+Function RiskFunction::_init_rect_deterministic_risk(){
+
+    //circle-wise collision check
+    double sub_len_e, sub_len_o, sub_wid_e, sub_wid_o;
+    SX y_e_sub, y_o_sub, max_severity, coll, deterministic_risk, coll_count = 0;
+    SX risks = SX::zeros(_paras.N_ce, _paras.N_co);
+    sub_len_e = _paras.length_e / _paras.N_ce;
+    sub_wid_e = _paras.width_e;
+    sub_len_o = _paras.length_o / _paras.N_co;
+    sub_wid_o = _paras.width_o;
+
+    for (int i_e = 0; i_e < _paras.N_ce; ++i_e) { //for each ego circle
+        y_e_sub = _transform_center(_y1, _paras.N_ce - i_e - 1, _paras.N_ce, _paras.length_e);
+        for (int i_o = 0; i_o < _paras.N_co; ++i_o) { //for each object circle
+            y_o_sub = _transform_center(_y2, _paras.N_co - i_o - 1, _paras.N_co, _paras.length_o);
+            coll = _rectangles_intersect(y_e_sub, sub_len_e, sub_wid_e, y_o_sub, sub_len_o, sub_wid_o);
+            if (_perspective == 0) {_W_s = _paras.severity_weighting_e[i_e][i_o];}
+            else if (_perspective == 1){_W_s = _paras.severity_weighting_o[i_e][i_o];}
+            risks(i_e, i_o) = coll*_deterministic_severity_function(i_e, i_o);
+            coll_count += coll;
+        }
+    }
+    deterministic_risk = if_else(coll_count > 0, 1.0/coll_count * sum(risks), 0);  //average by number of collisions and avoid deviding by 0
+    max_severity = mmax(risks);
+    return Function("deterministic_rect_risk_function", {_y1, _v1, _y2, _v2}, {deterministic_risk, max_severity, _debug_var1, _debug_var2}, {"y1", "v1", "y2", "v2"}, {"deterministic_rect_risk", "max_severity", "_debug_var1", "_debug_var2"});
 }
 
 //
@@ -245,10 +277,6 @@ void RiskFunction::_collision_angle_intervals(VectorXd* r, VectorXd* phi){
                 
                 theta_lb1 = theta_1;
                 theta_ub1 = theta_2;
-                
-                theta_lb1 = ((theta_ub1.array() - theta_lb1.array()) >= M_PI).select(0, theta_lb1.array());
-                theta_ub1 = ((theta_ub1.array() - theta_lb1.array()) >= M_PI).select(M_PI, theta_ub1.array());
-                
                 theta_lb2 = theta_lb1.array() + M_PI;
                 theta_ub2 = theta_ub1.array() + M_PI;
                 
@@ -285,110 +313,110 @@ void RiskFunction::_collision_angle_intervals(VectorXd* r, VectorXd* phi){
 //
 // MARK: _collision_and_severity
 
-void RiskFunction::_collision_and_severity(SX* total_severity_out) {
-    //assign severities
-    SX severities_SX(_n_rows, _n_ints);
-    MatrixXd interval;
-    MatrixXd all_int_sorted = _all_int;
-    vector<vector<double>> disjoint_ints_mat(_n_rows);
-    int obj_cir_nr, ego_cir_nr, q = 1;
+// void RiskFunction::_collision_and_severity(SX* total_severity_out) {
+//     //assign severities
+//     SX severities_SX(_n_rows, _n_ints);
+//     MatrixXd interval;
+//     MatrixXd all_int_sorted = _all_int;
+//     vector<vector<double>> disjoint_ints_mat(_n_rows);
+//     int obj_cir_nr, ego_cir_nr, q = 1;
+//     for (int int_nr = 0; int_nr < _n_cols; int_nr += 2) {
+//         ego_cir_nr = _cir_nbr(0, int_nr) - 1; //-1 to correct for indexing
+//         obj_cir_nr = _cir_nbr(0, int_nr + 1) - 1;
+//         if (_perspective == 0) {_W_s = _paras.severity_weighting_e[ego_cir_nr][obj_cir_nr];}
+//         else if (_perspective == 1){_W_s = _paras.severity_weighting_o[ego_cir_nr][obj_cir_nr];}
+//         interval = all_int_sorted.block(0, int_nr, _n_rows, 2);
+//         severities_SX(Slice(), q - 1) = _stochastic_severity_function(ego_cir_nr, obj_cir_nr);
 
-    for (int int_nr = 0; int_nr < _n_cols; int_nr += 2) {
-        ego_cir_nr = _cir_nbr(0, int_nr);
-        obj_cir_nr = _cir_nbr(0, int_nr + 1);
-        if (_perspective == 0) {_W_s = _paras.severity_weighting_e[ego_cir_nr - 1][obj_cir_nr - 1];}
-        else if (_perspective == 1){_W_s = _paras.severity_weighting_o[ego_cir_nr - 1][obj_cir_nr - 1];}
-        interval = all_int_sorted.block(0, int_nr, _n_rows, 2);
-        severities_SX(Slice(), q - 1) = _stochastic_severity_function(ego_cir_nr, obj_cir_nr);
-
-        if (int_nr + 2 > _n_cols) {
-            break;
-        }
-        q++;
-    }
-
-    //sort intervals
-    MatrixXd int_sizes = MatrixXd::Zero(_n_rows, _n_cols * 0.5);
-    MatrixXd TwoPiRow  = MatrixXd::Zero(_n_rows, _n_cols);
-    TwoPiRow.col(1)    = VectorXd::Constant(_n_rows, 2.0 * M_PI);
-    L_tau L_t(_n_ints, vector<vector<int>>(_n_max));
-    L_inter L_int(_n_ints, vector<vector<double>>(_n_max));
-    disjoint_ints d_ints;
-    vector<vector<vector<int>>> idx_in_disjoint;
-    vector<int> idx;
-    int zahl = 0;
-    int N_disjoint_ints = 0, N_d, tau, pos;
-    vector<int> cols;
-    double size_int_i, nbr_of_ints, size_tot;
-    SX severity_phi_rho(_n_rows, 1);
-    SX inter_sev;
-    SX avg_severities = SX::zeros(_n_rows, _n_max);
-
-    for (int p = 0; p < _n_ints; p++){
-        L_t[0][p] = {int(_cir_nbr(zahl)), int(_cir_nbr(zahl + 1))};
-        //corresponding column
-        cols.push_back(zahl);
-        zahl +=2;
-    }
-    for (int k = 0; k < _n_rows; k++) {
-        zahl = 0;
-        for (int p = 0; p < 0.5*_n_cols; p++){
-            L_int[0][p] = {all_int_sorted(k, zahl), all_int_sorted(k, zahl+1)};
-            zahl +=2;
-        }
-        tie(d_ints, idx_in_disjoint) = _intersection_perms(L_t, L_int);
-
-        severity_phi_rho(k, 0) = 0;
-        N_d = 0;
-        size_tot = 0.0;  
-        for (int ii = 0; ii < d_ints.size(); ii++){
-            inter_sev = 0.0;
-            nbr_of_ints = 0.0;
-            if (d_ints[ii][1] > 0.0){
-                N_d +=1;
-                disjoint_ints_mat[k].push_back(d_ints[ii][0]);
-                disjoint_ints_mat[k].push_back(d_ints[ii][1]);
-                tau = idx_in_disjoint[ii].size();
-                for (int nn = 0; nn < tau; nn++){ 
-                    idx = idx_in_disjoint[ii][nn]; //grab idx from indices in disjoint
-                    pos = 0;
-                    for (int cir = 0; cir < 2.0*_n_ints; cir = cir + 2) { //check which position idx is in circle number
-                        if (idx[0] == _cir_nbr(cir) && idx[1] == _cir_nbr(cir + 1)){
-                            break;
-                        }
-                        pos++;
-                    }
-                    inter_sev += 1.0/static_cast<double>(tau) * severities_SX(k, pos);
+//         if (int_nr + 2 > _n_cols) {
+//             break;
+//         }
+//         q++;
+//     }
+//     // _debug_var1 = severities_SX;
+//     //sort intervals
+//     MatrixXd int_sizes = MatrixXd::Zero(_n_rows, _n_cols * 0.5);
+//     MatrixXd TwoPiRow  = MatrixXd::Zero(_n_rows, _n_cols);
+//     TwoPiRow.col(1)    = VectorXd::Constant(_n_rows, 2.0 * M_PI);
+//     L_tau L_t(_n_ints, vector<vector<int>>(_n_max));
+//     L_inter L_int(_n_ints, vector<vector<double>>(_n_max));
+//     disjoint_ints d_ints;
+//     vector<vector<vector<int>>> idx_in_disjoint;
+//     vector<int> idx;
+//     int zahl = 0;
+//     int N_disjoint_ints = 0, N_d, tau, pos;
+//     vector<int> cols;
+//     double size_int_i;
+//     SX inter_sev;
+//     SX avg_severities = SX::zeros(_n_rows, _n_max*2);
+//     // cout << "_cir_nbr: " << _cir_nbr << endl;
+//     // cout << "all_int_sorted: " << all_int_sorted << endl;
+//     for (int p = 0; p < _n_ints; p++){
+//         L_t[0][p] = {int(_cir_nbr(zahl)), int(_cir_nbr(zahl + 1))};
+//         //corresponding column
+//         cols.push_back(zahl);
+//         zahl +=2;
+//     }
+//     for (int k = 0; k < _n_rows; k++) {
+//         zahl = 0;
+//         for (int p = 0; p < 0.5*_n_cols; p++){
+//             L_int[0][p] = {all_int_sorted(k, zahl), all_int_sorted(k, zahl+1)};
+//             zahl +=2;
+//         }
+//         cout << "L_int: " << L_int << endl;
+//         cout << "L_t: " << L_t << endl;
+//         tie(d_ints, idx_in_disjoint) = _intersection_perms(L_t, L_int);
+//         cout << "d_ints: " << d_ints << ", d_ints.size(): " << d_ints.size() << endl;
+//         cout << "idx_in_disjoint: " << idx_in_disjoint << endl;
+//         N_d = 0;
+//         break;
+//         for (int ii = 0; ii < d_ints.size(); ii++){
+//             inter_sev = 0.0;
+//             N_d +=1;
+//             disjoint_ints_mat[k].push_back(d_ints[ii][0]); //copying the disjoint ints into another variable for later use (better data formatting)
+//             disjoint_ints_mat[k].push_back(d_ints[ii][1]);
+//             tau = idx_in_disjoint[ii].size(); //grab the intersection index, i.e., the number of intervals within a disjoint interval
+//             // cout << "disjoint_ints_mat: " << disjoint_ints_mat << endl;
+//             for (int nn = 0; nn < tau; nn++){ 
+//                 idx = idx_in_disjoint[ii][nn]; //grab idx from indices in disjoint
+//                 pos = 0;
+//                 for (int cir = 0; cir < 2*_n_ints; cir = cir + 2) { //check where idx is in _cir_nbr, to find right column in severities_SX
+//                     if (idx[0] == _cir_nbr(cir) && idx[1] == _cir_nbr(cir + 1)){
+//                         break;
+//                     }
+//                     pos++;
                     
-                }
-            }
+//                 }
+//                 // cout << "tau: " << tau << endl;
+//                 inter_sev += 1.0/static_cast<double>(tau) * severities_SX(k, pos);
+                
+//             }
+//             // cout << "inter_sev: " << inter_sev << ", _n_max: " << _n_max << ", ii: " << ii << endl;
+//             avg_severities(k, ii) = inter_sev;
+//             // cout << "avg_severities: " << avg_severities << endl;
 
-            avg_severities(k, ii) = inter_sev;
-        }
-        if (size_tot > 0.0){
-            severity_phi_rho(k, 0) *= 1.0/size_tot;
-        }
-        if (N_disjoint_ints < N_d){
-            N_disjoint_ints = N_d; //counts to the largest number of ints
-        }
+//         }
+//         if (N_disjoint_ints < N_d){
+//             N_disjoint_ints = N_d; //counts to the largest number of ints
+//         }
         
-    }
-    _n_d_ints = N_disjoint_ints;
-    MatrixXd disjoint_ints_out = MatrixXd::Zero(_n_rows, 2*N_disjoint_ints);
-    int zz;
+//     }
+//     _n_d_ints = N_disjoint_ints;
+//     MatrixXd disjoint_ints_out = MatrixXd::Zero(_n_rows, 2*N_disjoint_ints);
+//     int zz;
 
-    for (int row = 0; row < _n_rows; row++){
-        for (int col = 0; col < 2*N_disjoint_ints; col++){
-            if (col < disjoint_ints_mat[row].size()){
-                disjoint_ints_out(row, col) = disjoint_ints_mat[row][col];
-            }
-            else{
-                break;
-            }
-        }
-    }
-    
-    //output
-    _thetas             = disjoint_ints_out;
-    *total_severity_out = avg_severities;
-}
+//     for (int row = 0; row < _n_rows; row++){
+//         for (int col = 0; col < 2*N_disjoint_ints; col++){
+//             if (col < disjoint_ints_mat[row].size()){
+//                 disjoint_ints_out(row, col) = disjoint_ints_mat[row][col];
+//             }
+//             else{
+//                 break;
+//             }
+//         }
+//     }
+//     //output
+//     _thetas             = disjoint_ints_out;
+//     *total_severity_out = avg_severities;
+// }
+
