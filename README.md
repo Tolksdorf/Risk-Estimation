@@ -24,7 +24,7 @@ The stand-alone C++ implmentation can be tested using the cpp_testbench, hence:
 ```
 To test the C++ via the Python interface, run:
 ```
-python python_interface_testbench.py
+python python_interfac.py
 ```
 
 For documentation, please see our paper on [arXiv](https://arxiv.org/abs/2505.21161). Cite it as:
